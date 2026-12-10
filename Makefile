@@ -6,9 +6,6 @@ DOCKER=podman
 NO_NETWORK=
 NETWORK=$$([ -n "${NO_NETWORK}" ] && echo "none" || echo "host")
 
-HOST_PATH_TO_PROJECT=$${HOST_PATH_TO_PROJECT?Please provide HOST_PATH_TO_PROJECT}
-CONTAINER_PATH_TO_MOUNT_PROJECT=${HOST_PATH_TO_PROJECT}
-
 ANTIGRAVITY_IMAGE=antigravity_arch
 ANTIGRAVITY_CONTAINER=antigravity_arch
 UUID=$(shell id -u)
@@ -20,7 +17,7 @@ ARCH_BASE_IMAGE=techgk/arch:latest
 WITH_USERNS=$$(eval [ "podman" == "${DOCKER}" ] && echo "--userns=keep-id")
 
 MAKERC=.makerc
-include ${CURDIR}/${MAKERC}
+include ${MAKERC}
 
 list:
 	@ $(MAKE) -pRrq -f Makefile : 2>/dev/null \
@@ -39,8 +36,25 @@ build:
 		--build-arg ARCH_BASE_IMAGE=${ARCH_BASE_IMAGE} \
 		-t ${ANTIGRAVITY_IMAGE} .;
 
+unexport HOST_PATH_TO_PROJECT CONTAINER_PATH_TO_MOUNT_PROJECT
+run: export project_dir := $(value HOST_PATH_TO_PROJECT)
+run: export mount_dir := $(value CONTAINER_PATH_TO_MOUNT_PROJECT)
 run:
-	@ ${DOCKER} run --rm -it \
+	@ : "$${project_dir:?Please provide HOST_PATH_TO_PROJECT}"; \
+	[[ -d $$project_dir ]] || { echo "Invalid project directory: $$project_dir" >&2; exit 2; }; \
+	: "$${mount_dir:=$$project_dir}"; \
+	[[ $$project_dir != *:* && $$mount_dir != *:* ]] || { echo "Volume paths cannot contain a colon: $$project_dir -> $$mount_dir" >&2; exit 2; }; \
+	extra_mounts=(); \
+	count=$${EXTRA_MOUNT_COUNT:-0}; \
+	[[ $$count =~ ^(0|[1-9][0-9]*)$$ ]] || { echo 'Invalid EXTRA_MOUNT_COUNT' >&2; exit 2; }; \
+	for ((i = 1; i <= count; i++)); do \
+		key=EXTRA_MOUNT_$$i; \
+		path=$${!key}; \
+		[[ $$path == /* && -d $$path ]] || { echo "Invalid directory for $$key: $$path" >&2; exit 2; }; \
+		[[ $$path != *:* ]] || { echo "Volume paths cannot contain a colon: $$path" >&2; exit 2; }; \
+		extra_mounts+=(-v "$$path:$$path"); \
+	done; \
+	${DOCKER} run --rm -it \
 		--shm-size 2g \
 		--network ${NETWORK} \
 		--name "${ANTIGRAVITY_CONTAINER}" \
@@ -51,8 +65,9 @@ run:
 		-v "${CURDIR}"/docker_files/home/.gemini:/home/${UNAME}/.gemini \
 		-v "${CURDIR}"/docker_files/home/.antigravitycli:/home/${UNAME}/.antigravitycli \
                 -v "${CURDIR}":/home/${UNAME}/antigravity_in_podman \
-		-v "${HOST_PATH_TO_PROJECT}":"${CONTAINER_PATH_TO_MOUNT_PROJECT}" \
-		--workdir "${CONTAINER_PATH_TO_MOUNT_PROJECT}" \
+		-v "$$project_dir:$$mount_dir" \
+		"$${extra_mounts[@]}" \
+		--workdir "$$mount_dir" \
 		${ANTIGRAVITY_IMAGE}
 
 logs:

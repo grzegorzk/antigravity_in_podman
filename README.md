@@ -45,17 +45,13 @@ podman machine rm && podman machine init && podman machine start
 make build
 ```
 
-### Add below function at the end of your .bashrc, replace `/path/to/antigravity_in_podman` with full path where antigravity_in_podman was cloned to
+### Launch from Bash
+
+Add this function to `~/.bashrc`, using the full path to your clone.
 
 ```bash
-function agy {
-    antigravity_dir=/path/to/antigravity_in_podman
-    if [ -z "$1" ]; then
-        echo "Call 'agy .' or 'agy /path/to/project'";
-    else
-        proj_dir=$(cd "$1" && pwd);
-        make -s -C $antigravity_dir run HOST_PATH_TO_PROJECT="$proj_dir" CONTAINER_PATH_TO_MOUNT_PROJECT="$proj_dir";
-    fi;
+agy() {
+    "/path/to/gemini_in_podman/run-agy" "$@"
 }
 ```
 
@@ -65,12 +61,15 @@ Once updated:
 source ~/.bashrc
 ```
 
-You can then call antigravity as you would normally do:
+The first directory becomes the container working directory. Each additional directory is mounted read-write at the same absolute path it has on the host. You can refer to these paths in your prompt.
 
 ```bash
 cd path/to/your/project
 agy .
+agy . ../shared "~/reference notes" /some/other/path
 ```
+
+Relative paths resolve from the directory where you invoke `agy`. Both `~/path` and `"~/path"` resolve under your host home directory. All directories must exist. The container volume syntax reserves `:` as a separator, so directory names containing it are unsupported.
 
 ### You can also run the container manually
 
